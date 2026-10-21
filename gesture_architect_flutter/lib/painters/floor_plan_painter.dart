@@ -39,9 +39,11 @@ class FloorPlanPainter extends CustomPainter {
     _drawRooms(canvas, theme);
     _drawWalls(canvas, theme);
     _drawOpenings(canvas, theme);
+    _drawStaircases(canvas, theme);
     _drawFurniture(canvas, theme);
     _drawActiveDrafts(canvas, theme);
     _drawGhost(canvas, theme);
+    _drawCalibrationHandles(canvas, theme);
     _drawWalkthroughAvatar(canvas, theme);
     _drawHandCursor(canvas, size);
   }
@@ -403,6 +405,68 @@ class FloorPlanPainter extends CustomPainter {
     }
   }
 
+  void _drawStaircases(Canvas canvas, HouseStyleTheme theme) {
+    final activeFloor = state.activeFloor;
+    final staircases = model.staircaseList.where(
+      (s) => s.startFloor == activeFloor || s.endFloor == activeFloor,
+    );
+
+    for (final s in staircases) {
+      final isStartFloor = s.startFloor == activeFloor;
+      final corners = s.corners().map((p) => viewport.toScreen(p)).toList();
+
+      final bgPaint = Paint()
+        ..color = (theme.style == HouseStyle.blueprint ? const Color(0xFF0F2642) : const Color(0xFFE4DFD3)).withValues(alpha: 0.9)
+        ..style = PaintingStyle.fill;
+
+      final path = Path()..moveTo(corners[0].dx, corners[0].dy);
+      for (int i = 1; i < corners.length; i++) {
+        path.lineTo(corners[i].dx, corners[i].dy);
+      }
+      path.close();
+      canvas.drawPath(path, bgPaint);
+
+      final borderPaint = Paint()
+        ..color = isStartFloor ? const Color(0xFF1E2024) : const Color(0xFF888B94)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0;
+      canvas.drawPath(path, borderPaint);
+
+      // Treads
+      final rad = (s.rotation * math.pi) / 180.0;
+      final stepStep = s.length / s.stepCount;
+      final forward = Point2D(-math.sin(rad), math.cos(rad));
+      final right = Point2D(math.cos(rad), math.sin(rad));
+
+      final treadPaint = Paint()
+        ..color = isStartFloor ? const Color(0xFF333740) : const Color(0xFFA0A4B0)
+        ..strokeWidth = 1.0;
+
+      for (int i = 1; i < s.stepCount; i++) {
+        final treadCenter = Point2D(s.x + forward.x * (i * stepStep), s.y + forward.y * (i * stepStep));
+        final tLeft = viewport.toScreen(Point2D(treadCenter.x - right.x * (s.width / 2), treadCenter.y - right.y * (s.width / 2)));
+        final tRight = viewport.toScreen(Point2D(treadCenter.x + right.x * (s.width / 2), treadCenter.y + right.y * (s.width / 2)));
+        canvas.drawLine(tLeft, tRight, treadPaint);
+      }
+
+      // Direction Arrow and Label
+      final center = viewport.toScreen(Point2D(s.x + forward.x * (s.length / 2), s.y + forward.y * (s.length / 2)));
+      final tp = TextPainter(
+        text: TextSpan(
+          text: isStartFloor ? 'UP ➔ Floor ${s.endFloor}' : 'DN ➔ Floor ${s.startFloor}',
+          style: TextStyle(
+            color: isStartFloor ? const Color(0xFF0047FF) : const Color(0xFF555555),
+            fontSize: 9.5,
+            fontWeight: FontWeight.bold,
+            backgroundColor: Colors.white70,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(center.dx - tp.width / 2, center.dy - tp.height / 2));
+    }
+  }
+
   void _drawActiveDrafts(Canvas canvas, HouseStyleTheme theme) {
     if (currentWallStart != null && currentWallEnd != null) {
       final p1 = viewport.toScreen(currentWallStart!);
@@ -487,6 +551,93 @@ class FloorPlanPainter extends CustomPainter {
           ..strokeWidth = 1.5;
         canvas.drawRect(rect, strokePaint);
       }
+    } else if (state.tool == ActiveTool.staircase) {
+      final wPx = viewport.metresToPx(1.2);
+      final dPx = viewport.metresToPx(3.2);
+      final rect = Rect.fromCenter(center: pos, width: wPx, height: dPx);
+
+      final ghostPaint = Paint()
+        ..color = const Color(0xFF9C27B0).withValues(alpha: 0.3)
+        ..style = PaintingStyle.fill;
+      canvas.drawRect(rect, ghostPaint);
+
+      final strokePaint = Paint()
+        ..color = const Color(0xFF9C27B0)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      canvas.drawRect(rect, strokePaint);
+    }
+  }
+
+  void _drawCalibrationHandles(Canvas canvas, HouseStyleTheme theme) {
+    if (!state.isCalibratingMap) return;
+
+    void drawPin(Point2D pt, String label, Color color) {
+      final p = viewport.toScreen(pt);
+      final pPaint = Paint()
+        ..color = color
+        ..style = PaintingStyle.fill;
+      canvas.drawCircle(p, 6.0, pPaint);
+
+      final ringPaint = Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0;
+      canvas.drawCircle(p, 6.0, ringPaint);
+
+      final tp = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: TextStyle(
+            color: color,
+            fontSize: 10,
+            fontWeight: FontWeight.bold,
+            backgroundColor: Colors.black87,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(p.dx + 8, p.dy - 6));
+    }
+
+    if (state.calibA != null) {
+      drawPin(state.calibA!, 'POINT A (START)', const Color(0xFF00E5FF));
+    }
+
+    if (state.calibB != null) {
+      drawPin(state.calibB!, 'POINT B (END)', const Color(0xFFFFD400));
+    }
+
+    if (state.calibA != null && state.calibB != null) {
+      final p1 = viewport.toScreen(state.calibA!);
+      final p2 = viewport.toScreen(state.calibB!);
+      final linePaint = Paint()
+        ..color = const Color(0xFFFFD400)
+        ..strokeWidth = 2.0;
+      canvas.drawLine(p1, p2, linePaint);
+
+      final dist = state.calibA!.distanceTo(state.calibB!);
+      final mid = Offset((p1.dx + p2.dx) / 2, (p1.dy + p2.dy) / 2);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: 'CALIBRATION LINE: ${dist.toStringAsFixed(2)} m',
+          style: const TextStyle(
+            color: Color(0xFFFFD400),
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            backgroundColor: Colors.black87,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(mid.dx - tp.width / 2, mid.dy - 18));
+    } else if (state.calibA != null && state.cursorWorld != null) {
+      final p1 = viewport.toScreen(state.calibA!);
+      final p2 = viewport.toScreen(state.cursorWorld!);
+      final linePaint = Paint()
+        ..color = const Color(0xFF00E5FF).withValues(alpha: 0.6)
+        ..strokeWidth = 1.5;
+      canvas.drawLine(p1, p2, linePaint);
     }
   }
 

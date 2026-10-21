@@ -3,6 +3,7 @@ import '../models/architectural_model.dart';
 import '../models/building_map_generator.dart';
 import '../models/app_state.dart';
 import '../models/entities.dart';
+import '../services/file_saver.dart';
 
 class BuildingMapDialog extends StatefulWidget {
   final ArchitecturalModel model;
@@ -37,6 +38,8 @@ class _BuildingMapDialogState extends State<BuildingMapDialog> with SingleTicker
   int _mapTargetFloor = 0;
   bool _keepOverlayUnderGrid = true;
   final String _selectedScanPreset = 'cadastral_survey';
+  String? _uploadedBase64Image;
+  String? _uploadedFileName;
 
   final List<({String id, String title, String subtitle, String dimensions, IconData icon})> _presets = [
     (
@@ -388,10 +391,16 @@ class _BuildingMapDialogState extends State<BuildingMapDialog> with SingleTicker
                                       child: Column(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Icon(Icons.map_outlined, color: const Color(0xFF00E5FF).withValues(alpha: 0.6), size: 32),
+                                          Icon(
+                                            _uploadedBase64Image != null ? Icons.image : Icons.map_outlined,
+                                            color: const Color(0xFF00E5FF).withValues(alpha: 0.8),
+                                            size: 32,
+                                          ),
                                           const SizedBox(height: 4),
                                           Text(
-                                            '$_selectedScanPreset · Metric Calibration Scale 1:100',
+                                            _uploadedFileName != null
+                                                ? '$_uploadedFileName · Metric Calibrated Scale 1:100'
+                                                : '$_selectedScanPreset · Metric Calibration Scale 1:100',
                                             style: const TextStyle(color: Color(0xFF88A8D0), fontSize: 10, fontFamily: 'monospace'),
                                           ),
                                         ],
@@ -399,6 +408,59 @@ class _BuildingMapDialogState extends State<BuildingMapDialog> with SingleTicker
                                     ),
                                   ],
                                 ),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      icon: const Icon(Icons.file_upload_outlined, size: 16),
+                                      label: Text(
+                                        _uploadedFileName != null ? 'BLUEPRINT: $_uploadedFileName' : 'CHOOSE LOCAL BLUEPRINT (PNG / JPG)',
+                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: const Color(0xFF00E5FF),
+                                        side: const BorderSide(color: Color(0xFF00E5FF)),
+                                        padding: const EdgeInsets.symmetric(vertical: 12),
+                                      ),
+                                      onPressed: () async {
+                                        final b64 = await pickImageAsBase64();
+                                        if (b64 != null) {
+                                          setState(() {
+                                            _uploadedBase64Image = b64;
+                                            _uploadedFileName = 'Custom Blueprint';
+                                          });
+                                          widget.onGenerated('Local blueprint loaded into vectorizer pipeline');
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  OutlinedButton.icon(
+                                    icon: const Icon(Icons.straighten, size: 16),
+                                    label: const Text('2-PT CALIBRATE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFFFFD400),
+                                      side: const BorderSide(color: Color(0xFFFFD400)),
+                                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+                                    ),
+                                    onPressed: () {
+                                      widget.state.setMapOverlay(
+                                        MapOverlay(
+                                          base64Image: _uploadedBase64Image,
+                                          width: _mapRealWidth,
+                                          height: _mapRealDepth,
+                                          opacity: 0.45,
+                                          visible: true,
+                                        ),
+                                      );
+                                      widget.state.startMapCalibration();
+                                      widget.onGenerated('2-Point Calibrator Active: Click Point A, then Point B on canvas.');
+                                      Navigator.of(context).pop();
+                                    },
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -510,6 +572,7 @@ class _BuildingMapDialogState extends State<BuildingMapDialog> with SingleTicker
                               if (_keepOverlayUnderGrid) {
                                 widget.state.setMapOverlay(
                                   MapOverlay(
+                                    base64Image: _uploadedBase64Image,
                                     width: _mapRealWidth,
                                     height: _mapRealDepth,
                                     opacity: 0.35,

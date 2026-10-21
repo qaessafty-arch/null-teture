@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'geometry.dart';
 import 'entities.dart';
 
-enum ActiveTool { select, wall, room, door, window, furniture, rotate }
+enum ActiveTool { select, wall, room, door, window, furniture, staircase, rotate }
 
-enum SelectionKind { wall, opening, furniture, room }
+enum SelectionKind { wall, opening, furniture, staircase, room }
 
 class SelectedItem {
   final SelectionKind kind;
@@ -56,6 +56,12 @@ class AppState extends ChangeNotifier {
   bool _isWalkthrough = false;
   final WalkthroughCharacter _character = WalkthroughCharacter(x: 3.0, y: 3.0, z: 0.0);
   MapOverlay? _mapOverlay;
+  bool _showAreaSchedule = true;
+
+  // 2-Point Map Calibration state
+  bool _isCalibratingMap = false;
+  Point2D? _calibA;
+  Point2D? _calibB;
 
   Point2D? _cursorWorld;
   String? _measurementText;
@@ -81,11 +87,65 @@ class AppState extends ChangeNotifier {
   bool get isWalkthrough => _isWalkthrough;
   WalkthroughCharacter get character => _character;
   MapOverlay? get mapOverlay => _mapOverlay;
+  bool get showAreaSchedule => _showAreaSchedule;
+  bool get isCalibratingMap => _isCalibratingMap;
+  Point2D? get calibA => _calibA;
+  Point2D? get calibB => _calibB;
   Point2D? get cursorWorld => _cursorWorld;
   String? get measurementText => _measurementText;
   String get typedLength => _typedLength;
   bool get hudCollapsed => _hudCollapsed;
   Offset get hudOffset => _hudOffset;
+
+  void toggleAreaSchedule() {
+    _showAreaSchedule = !_showAreaSchedule;
+    notifyListeners();
+  }
+
+  void startMapCalibration() {
+    _isCalibratingMap = true;
+    _calibA = null;
+    _calibB = null;
+    notifyListeners();
+  }
+
+  void cancelMapCalibration() {
+    _isCalibratingMap = false;
+    _calibA = null;
+    _calibB = null;
+    notifyListeners();
+  }
+
+  void setCalibPoint(Point2D pt) {
+    if (_calibA == null) {
+      _calibA = pt;
+    } else {
+      _calibB ??= pt;
+    }
+    notifyListeners();
+  }
+
+  void applyMapScale(double knownRealMeters) {
+    if (_mapOverlay == null || _calibA == null || _calibB == null || knownRealMeters <= 0.1) return;
+    final measuredDist = _calibA!.distanceTo(_calibB!);
+    if (measuredDist < 0.05) return;
+
+    final scaleFactor = knownRealMeters / measuredDist;
+    final newW = (_mapOverlay!.width * scaleFactor).clamp(2.0, 200.0);
+    final newH = (_mapOverlay!.height * scaleFactor).clamp(2.0, 200.0);
+
+    _mapOverlay = _mapOverlay!.copyWith(
+      width: newW,
+      height: newH,
+      calibrationA: _calibA,
+      calibrationB: _calibB,
+      calibrationDistanceMeters: knownRealMeters,
+    );
+    _isCalibratingMap = false;
+    _calibA = null;
+    _calibB = null;
+    notifyListeners();
+  }
 
   void setActiveFloor(int floor) {
     if (_activeFloor == floor) return;

@@ -78,6 +78,13 @@ class ToolBar extends StatelessWidget {
                       },
                     ),
                     _ToolButton(
+                      keyHint: 'S',
+                      label: 'STAIRS',
+                      icon: Icons.stairs_outlined,
+                      isSelected: state.tool == ActiveTool.staircase,
+                      onTap: () => state.setTool(ActiveTool.staircase),
+                    ),
+                    _ToolButton(
                       keyHint: 'R',
                       label: 'ROTATE',
                       icon: Icons.rotate_right,

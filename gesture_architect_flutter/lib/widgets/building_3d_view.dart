@@ -57,10 +57,9 @@ class _Building3DViewState extends State<Building3DView> {
     if (cursor == null) return;
 
     // Hand gesture walkthrough navigation
-    // 1. Point / Pinch gesture moves character forward
+    // 1. Point / Pinch gesture moves character forward with collision
     if (cursor.pose == 'point' || cursor.pose == 'pinch') {
-      widget.state.character.moveForward(0.12);
-      setState(() {});
+      _moveCharacter(0.14, 0.0);
     }
 
     // 2. Horizontal hand position turns yaw
@@ -82,6 +81,22 @@ class _Building3DViewState extends State<Building3DView> {
       widget.state.character.rotate(0, -1.5);
       setState(() {});
     }
+  }
+
+  void _moveCharacter(double fwd, double strafe) {
+    widget.state.character.moveWithCollision(
+      forwardDist: fwd,
+      strafeDist: strafe,
+      walls: widget.model.wallList,
+      openings: widget.model.openingList,
+      staircases: widget.model.staircaseList,
+      floors: widget.model.floors,
+      activeFloor: widget.state.activeFloor,
+      onFloorChange: (newFloor) {
+        widget.state.setActiveFloor(newFloor);
+      },
+    );
+    setState(() {});
   }
 
   @override
@@ -206,17 +221,15 @@ class _Building3DViewState extends State<Building3DView> {
                     _NavBtn(
                       icon: Icons.keyboard_arrow_up,
                       label: 'FWD',
-                      onTap: () {
-                        setState(() => widget.state.character.moveForward(0.5));
-                      },
+                      onTap: () => _moveCharacter(0.5, 0.0),
                     ),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         // Turn Left
                         _NavBtn(
-                          icon: Icons.keyboard_arrow_left,
-                          label: 'LEFT',
+                          icon: Icons.rotate_left,
+                          label: 'TURN',
                           onTap: () {
                             setState(() => widget.state.character.rotate(-15, 0));
                           },
@@ -226,18 +239,33 @@ class _Building3DViewState extends State<Building3DView> {
                         _NavBtn(
                           icon: Icons.keyboard_arrow_down,
                           label: 'BACK',
-                          onTap: () {
-                            setState(() => widget.state.character.moveForward(-0.5));
-                          },
+                          onTap: () => _moveCharacter(-0.5, 0.0),
                         ),
                         const SizedBox(width: 4),
                         // Turn Right
                         _NavBtn(
-                          icon: Icons.keyboard_arrow_right,
-                          label: 'RIGHT',
+                          icon: Icons.rotate_right,
+                          label: 'TURN',
                           onTap: () {
                             setState(() => widget.state.character.rotate(15, 0));
                           },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _NavBtn(
+                          icon: Icons.arrow_back,
+                          label: 'STRAFE L',
+                          onTap: () => _moveCharacter(0.0, -0.4),
+                        ),
+                        const SizedBox(width: 4),
+                        _NavBtn(
+                          icon: Icons.arrow_forward,
+                          label: 'STRAFE R',
+                          onTap: () => _moveCharacter(0.0, 0.4),
                         ),
                       ],
                     ),
@@ -388,6 +416,22 @@ class Building3DPainter extends CustomPainter {
       polys.add(_Polygon3D([pA0, pB0, pB1, pA1], depth, color, isGlass: isGlass));
     }
 
+    void addBox(Point2D a, Point2D b, Point2D c, Point2D d, double z0, double z1, Color col) {
+      addQuad(a, b, z0, z1, _shade(col, 0.88));
+      addQuad(b, c, z0, z1, _shade(col, 0.74));
+      addQuad(c, d, z0, z1, _shade(col, 0.88));
+      addQuad(d, a, z0, z1, _shade(col, 0.74));
+
+      final aT = project(a.x, a.y, z1);
+      final bT = project(b.x, b.y, z1);
+      final cT = project(c.x, c.y, z1);
+      final dT = project(d.x, d.y, z1);
+      if (aT != null && bT != null && cT != null && dT != null) {
+        final depth = getDepth((a.x + c.x) / 2, (a.y + c.y) / 2, z1);
+        polys.add(_Polygon3D([aT, bT, cT, dT], depth, _shade(col, 1.05)));
+      }
+    }
+
     // Determine distinct floor levels in model
     final floorLevels = model.floors.map((f) => f.level).toSet();
     if (floorLevels.isEmpty) floorLevels.add(0);
@@ -503,7 +547,41 @@ class Building3DPainter extends CustomPainter {
       }
     }
 
-    // 3. Draw realistic furniture (Cars, Sofas, Beds, Tables, etc.)
+    // 3. Draw 3D Staircases (risers, stepped treads & railings)
+    for (final stair in model.staircaseList) {
+      final startFloor = model.floors.firstWhere(
+        (f) => f.level == stair.startFloor,
+        orElse: () => FloorLevel(level: stair.startFloor, name: 'F', elevation: stair.startFloor * 3.0),
+      );
+      final endFloor = model.floors.firstWhere(
+        (f) => f.level == stair.endFloor,
+        orElse: () => FloorLevel(level: stair.endFloor, name: 'F', elevation: stair.endFloor * 3.0),
+      );
+
+      final rad = (stair.rotation * math.pi) / 180.0;
+      final stepStep = stair.length / stair.stepCount;
+      final stepH = (endFloor.elevation - startFloor.elevation) / stair.stepCount;
+      final forward = Point2D(-math.sin(rad), math.cos(rad));
+      final right = Point2D(math.cos(rad), math.sin(rad));
+
+      final stairColor = theme.style == HouseStyle.scandinavian
+          ? const Color(0xFFC4A482)
+          : (theme.style == HouseStyle.brutalism ? const Color(0xFF55524D) : const Color(0xFF75787F));
+
+      for (int i = 0; i < stair.stepCount; i++) {
+        final stepCenter = Point2D(stair.x + forward.x * (i * stepStep), stair.y + forward.y * (i * stepStep));
+        final zStep = startFloor.elevation + i * stepH;
+
+        final p1 = Point2D(stepCenter.x - right.x * (stair.width / 2), stepCenter.y - right.y * (stair.width / 2));
+        final p2 = Point2D(stepCenter.x + right.x * (stair.width / 2), stepCenter.y + right.y * (stair.width / 2));
+        final p3 = Point2D(p2.x + forward.x * stepStep, p2.y + forward.y * stepStep);
+        final p4 = Point2D(p1.x + forward.x * stepStep, p1.y + forward.y * stepStep);
+
+        addBox(p1, p2, p3, p4, zStep, zStep + stepH, stairColor);
+      }
+    }
+
+    // 4. Draw realistic furniture (Cars, Sofas, Beds, Tables, etc.)
     for (final f in model.furnitureList) {
       final baseZ = f.floor * 3.0;
       final corners = f.corners();
@@ -513,22 +591,6 @@ class Building3DPainter extends CustomPainter {
       final p4 = corners[3];
       final fh = f.h;
       final fColor = kFurnitureDefs[f.type]?.color ?? const Color(0xFFA8794A);
-
-      void addBox(Point2D a, Point2D b, Point2D c, Point2D d, double z0, double z1, Color col) {
-        addQuad(a, b, z0, z1, _shade(col, 0.88));
-        addQuad(b, c, z0, z1, _shade(col, 0.74));
-        addQuad(c, d, z0, z1, _shade(col, 0.88));
-        addQuad(d, a, z0, z1, _shade(col, 0.74));
-
-        final aT = project(a.x, a.y, z1);
-        final bT = project(b.x, b.y, z1);
-        final cT = project(c.x, c.y, z1);
-        final dT = project(d.x, d.y, z1);
-        if (aT != null && bT != null && cT != null && dT != null) {
-          final depth = getDepth((a.x + c.x) / 2, (a.y + c.y) / 2, z1);
-          polys.add(_Polygon3D([aT, bT, cT, dT], depth, _shade(col, 1.05)));
-        }
-      }
 
       if (f.type == 'car' || f.type == 'suv' || f.type == 'sports_car') {
         // Detailed 3D vehicle: Lower chassis + upper glass cabin + headlights

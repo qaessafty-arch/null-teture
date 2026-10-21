@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../models/architectural_model.dart';
 import '../models/app_state.dart';
@@ -5,6 +6,8 @@ import '../models/entities.dart';
 import '../models/history.dart';
 import '../models/gesture_event.dart';
 import '../services/gesture_client.dart';
+import '../services/cad_exporter.dart';
+import '../services/file_saver.dart';
 
 class TopBar extends StatelessWidget {
   final ArchitecturalModel model;
@@ -92,6 +95,13 @@ class TopBar extends StatelessWidget {
                   _FloorButton(model: model, state: state),
                   _CeilingButton(state: state),
                   _WalkthroughButton(state: state),
+                  _BarButton(
+                    label: 'AREA HUD',
+                    icon: Icons.table_chart_outlined,
+                    color: state.showAreaSchedule ? const Color(0xFFFFD400) : Colors.white60,
+                    onPressed: () => state.toggleAreaSchedule(),
+                  ),
+                  _ExportMenuButton(model: model),
                   Container(
                     height: 18,
                     width: 1,
@@ -456,6 +466,93 @@ class _TrackingBadge extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ExportMenuButton extends StatelessWidget {
+  final ArchitecturalModel model;
+
+  const _ExportMenuButton({required this.model});
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      tooltip: 'Export CAD & 3D BIM Formats',
+      color: const Color(0xFF1E2024),
+      offset: const Offset(0, 36),
+      onSelected: (format) {
+        if (format == 'dxf') {
+          final dxf = CadExporter.exportToDxf(model);
+          saveTextFile('gesture_architect_blueprint.dxf', dxf);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Exported AutoCAD DXF (.dxf) successfully!')),
+          );
+        } else if (format == 'obj') {
+          final obj = CadExporter.exportToObj(model);
+          saveTextFile('gesture_architect_model.obj', obj);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Exported Wavefront OBJ (.obj) 3D Model successfully!')),
+          );
+        } else if (format == 'json') {
+          final json = jsonEncode(model.toMap());
+          saveTextFile('gesture_architect_project.json', json);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Saved Gesture Architect project (.json)!')),
+          );
+        }
+      },
+      itemBuilder: (ctx) => [
+        const PopupMenuItem<String>(
+          value: 'dxf',
+          child: Row(
+            children: [
+              Icon(Icons.draw, color: Color(0xFF00E5FF), size: 16),
+              SizedBox(width: 8),
+              Text('AutoCAD DXF (.dxf) - 2D Blueprint', style: TextStyle(color: Colors.white, fontSize: 11)),
+            ],
+          ),
+        ),
+        const PopupMenuItem<String>(
+          value: 'obj',
+          child: Row(
+            children: [
+              Icon(Icons.view_in_ar, color: Color(0xFFFFD400), size: 16),
+              SizedBox(width: 8),
+              Text('Wavefront OBJ (.obj) - 3D BIM Mesh', style: TextStyle(color: Colors.white, fontSize: 11)),
+            ],
+          ),
+        ),
+        const PopupMenuItem<String>(
+          value: 'json',
+          child: Row(
+            children: [
+              Icon(Icons.data_object, color: Colors.greenAccent, size: 16),
+              SizedBox(width: 8),
+              Text('Project Data (.json)', style: TextStyle(color: Colors.white, fontSize: 11)),
+            ],
+          ),
+        ),
+      ],
+      child: Container(
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        margin: const EdgeInsets.symmetric(horizontal: 2),
+        decoration: BoxDecoration(
+          color: const Color(0xFF00E5FF).withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: const Color(0xFF00E5FF).withValues(alpha: 0.4)),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.file_download_outlined, size: 14, color: Color(0xFF00E5FF)),
+            SizedBox(width: 4),
+            Text('EXPORT CAD/3D', style: TextStyle(color: Color(0xFF00E5FF), fontSize: 10, fontWeight: FontWeight.bold)),
+            Icon(Icons.arrow_drop_down, size: 14, color: Color(0xFF00E5FF)),
+          ],
+        ),
       ),
     );
   }

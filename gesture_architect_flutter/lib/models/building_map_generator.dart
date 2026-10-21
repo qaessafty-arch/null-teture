@@ -468,6 +468,18 @@ class BuildingMapGenerator {
     model.addFurniture(type: 'office_chair', x: 6.5, y: 1.8, floor: 1);
     model.addFurniture(type: 'bookshelf', x: 4.6, y: 2.5, floor: 1);
     model.addFurniture(type: 'plant', x: 8.4, y: 0.6, floor: 1);
+
+    // Multi-Floor Inter-Connecting Staircase (Ground to 1st Floor)
+    model.addStaircase(
+      x: 5.8,
+      y: 7.2,
+      startFloor: 0,
+      endFloor: 1,
+      width: 1.2,
+      length: 3.2,
+      rotation: 0.0,
+      stepCount: 14,
+    );
   }
 
   static void vectorizeUploadedMap({
@@ -515,7 +527,7 @@ class BuildingMapGenerator {
     model.addFurniture(type: 'sectional', x: midX * 0.5, y: corridorY * 0.6, floor: floor);
     model.addFurniture(type: 'coffee_table', x: midX * 0.5, y: corridorY * 0.35, floor: floor);
     model.addFurniture(type: 'king_bed', x: midX + (w - midX) * 0.5, y: roomSplitY + (d - roomSplitY) * 0.5, floor: floor);
-    model.addFurniture(type: 'executive_desk', x: midX + (w - midX) * 0.5, y: roomSplitY * 0.5, floor: floor);
+    model.addFurniture(type: 'exec_desk', x: midX + (w - midX) * 0.5, y: roomSplitY * 0.5, floor: floor);
     model.addFurniture(type: 'bathtub', x: midX * 0.8, y: d - 1.2, floor: floor);
     model.addFurniture(type: 'plant', x: 0.8, y: 0.8, floor: floor);
   }

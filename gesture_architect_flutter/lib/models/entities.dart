@@ -559,6 +559,92 @@ class FloorLevel {
   });
 }
 
+class Staircase {
+  final String id;
+  final int startFloor;
+  final int endFloor;
+  final double x;
+  final double y;
+  final double width;
+  final double length;
+  final double rotation; // degrees
+  final int stepCount;
+  final bool locked;
+
+  const Staircase({
+    required this.id,
+    this.startFloor = 0,
+    this.endFloor = 1,
+    required this.x,
+    required this.y,
+    this.width = 1.2,
+    this.length = 3.2,
+    this.rotation = 0.0,
+    this.stepCount = 14,
+    this.locked = false,
+  });
+
+  Rect get boundingBox => Rect.fromLTWH(x, y, width, length);
+
+  List<Point2D> corners() => rectCorners(x, y, width, length, rotation);
+
+  bool contains(Point2D p) => pointInRotatedRect(p, x, y, width, length, rotation);
+
+  Staircase copyWith({
+    String? id,
+    int? startFloor,
+    int? endFloor,
+    double? x,
+    double? y,
+    double? width,
+    double? length,
+    double? rotation,
+    int? stepCount,
+    bool? locked,
+  }) {
+    return Staircase(
+      id: id ?? this.id,
+      startFloor: startFloor ?? this.startFloor,
+      endFloor: endFloor ?? this.endFloor,
+      x: x ?? this.x,
+      y: y ?? this.y,
+      width: width ?? this.width,
+      length: length ?? this.length,
+      rotation: rotation ?? this.rotation,
+      stepCount: stepCount ?? this.stepCount,
+      locked: locked ?? this.locked,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'startFloor': startFloor,
+    'endFloor': endFloor,
+    'x': roundTo(x, 1e-4),
+    'y': roundTo(y, 1e-4),
+    'width': roundTo(width, 1e-4),
+    'length': roundTo(length, 1e-4),
+    'rotation': roundTo(rotation, 1e-2),
+    'stepCount': stepCount,
+    if (locked) 'locked': true,
+  };
+
+  factory Staircase.fromJson(Map<String, dynamic> json) {
+    return Staircase(
+      id: json['id'] as String,
+      startFloor: (json['startFloor'] as num?)?.toInt() ?? 0,
+      endFloor: (json['endFloor'] as num?)?.toInt() ?? 1,
+      x: (json['x'] as num).toDouble(),
+      y: (json['y'] as num).toDouble(),
+      width: (json['width'] as num?)?.toDouble() ?? 1.2,
+      length: (json['length'] as num?)?.toDouble() ?? 3.2,
+      rotation: (json['rotation'] as num?)?.toDouble() ?? 0.0,
+      stepCount: (json['stepCount'] as num?)?.toInt() ?? 14,
+      locked: json['locked'] == true,
+    );
+  }
+}
+
 class MapOverlay {
   final String? base64Image;
   final double x;
@@ -567,6 +653,9 @@ class MapOverlay {
   final double height;
   final double opacity;
   final bool visible;
+  final Point2D? calibrationA;
+  final Point2D? calibrationB;
+  final double? calibrationDistanceMeters;
 
   const MapOverlay({
     this.base64Image,
@@ -576,6 +665,9 @@ class MapOverlay {
     this.height = 10.0,
     this.opacity = 0.5,
     this.visible = true,
+    this.calibrationA,
+    this.calibrationB,
+    this.calibrationDistanceMeters,
   });
 
   MapOverlay copyWith({
@@ -586,6 +678,9 @@ class MapOverlay {
     double? height,
     double? opacity,
     bool? visible,
+    Point2D? calibrationA,
+    Point2D? calibrationB,
+    double? calibrationDistanceMeters,
   }) {
     return MapOverlay(
       base64Image: base64Image ?? this.base64Image,
@@ -595,6 +690,9 @@ class MapOverlay {
       height: height ?? this.height,
       opacity: opacity ?? this.opacity,
       visible: visible ?? this.visible,
+      calibrationA: calibrationA ?? this.calibrationA,
+      calibrationB: calibrationB ?? this.calibrationB,
+      calibrationDistanceMeters: calibrationDistanceMeters ?? this.calibrationDistanceMeters,
     );
   }
 
@@ -615,6 +713,7 @@ class WalkthroughCharacter {
   double yaw; // Degrees heading
   double pitch; // Look up/down
   final double eyeHeight = 1.7; // Metres
+  final double collisionRadius = 0.32;
 
   WalkthroughCharacter({
     this.x = 2.0,
@@ -641,5 +740,100 @@ class WalkthroughCharacter {
   void rotate(double deltaYaw, double deltaPitch) {
     yaw = (yaw + deltaYaw) % 360;
     pitch = (pitch + deltaPitch).clamp(-60.0, 60.0);
+  }
+
+  /// Continuous collision-aware movement with sliding against walls, door clearance, and staircase navigation.
+  void moveWithCollision({
+    required double forwardDist,
+    required double strafeDist,
+    required List<Wall> walls,
+    required List<Opening> openings,
+    List<Staircase> staircases = const [],
+    List<FloorLevel> floors = const [],
+    int activeFloor = 0,
+    void Function(int newFloor)? onFloorChange,
+  }) {
+    final forwardRad = (yaw * math.pi) / 180.0;
+    final strafeRad = ((yaw + 90) * math.pi) / 180.0;
+
+    final dx = math.sin(forwardRad) * forwardDist + math.sin(strafeRad) * strafeDist;
+    final dy = math.cos(forwardRad) * forwardDist + math.cos(strafeRad) * strafeDist;
+
+    bool collides(double px, double py) {
+      final p = Point2D(px, py);
+      for (final wall in walls.where((w) => w.floor == activeFloor)) {
+        final len = wall.length;
+        if (len < 1e-4) continue;
+        final v = Point2D(wall.end.x - wall.start.x, wall.end.y - wall.start.y);
+        final t = (((px - wall.start.x) * v.x + (py - wall.start.y) * v.y) / (len * len)).clamp(0.0, 1.0);
+        final q = Point2D(wall.start.x + t * v.x, wall.start.y + t * v.y);
+        final dist = p.distanceTo(q);
+        final threshold = (wall.thickness / 2.0) + collisionRadius;
+
+        if (dist < threshold) {
+          // Check if candidate point passes through a door opening along this wall
+          final offsetAlongWall = t * len;
+          final wallDoors = openings.where((o) => o.wallId == wall.id && o.type == 'door');
+          bool insideDoor = false;
+          for (final door in wallDoors) {
+            if (offsetAlongWall >= (door.offset - 0.1) && offsetAlongWall <= (door.offset + door.width + 0.1)) {
+              insideDoor = true;
+              break;
+            }
+          }
+          if (!insideDoor) return true;
+        }
+      }
+      return false;
+    }
+
+    // Attempt direct move
+    if (!collides(x + dx, y + dy)) {
+      x += dx;
+      y += dy;
+    } else if (!collides(x + dx, y)) {
+      // Slide horizontally along X
+      x += dx;
+    } else if (!collides(x, y + dy)) {
+      // Slide vertically along Y
+      y += dy;
+    }
+
+    // Staircase check & elevation interpolation
+    final currentPos = Point2D(x, y);
+    for (final stair in staircases) {
+      if (stair.contains(currentPos)) {
+        final rad = (stair.rotation * math.pi) / 180.0;
+        final forwardDir = Point2D(-math.sin(rad), math.cos(rad));
+        final relX = x - stair.x;
+        final relY = y - stair.y;
+        final progress = ((relX * forwardDir.x + relY * forwardDir.y) / stair.length).clamp(0.0, 1.0);
+
+        final startElev = floors.firstWhere(
+          (f) => f.level == stair.startFloor,
+          orElse: () => FloorLevel(level: stair.startFloor, name: 'F', elevation: stair.startFloor * 3.0),
+        ).elevation;
+        final endElev = floors.firstWhere(
+          (f) => f.level == stair.endFloor,
+          orElse: () => FloorLevel(level: stair.endFloor, name: 'F', elevation: stair.endFloor * 3.0),
+        ).elevation;
+
+        z = startElev + progress * (endElev - startElev);
+
+        if (progress > 0.85 && activeFloor != stair.endFloor) {
+          onFloorChange?.call(stair.endFloor);
+        } else if (progress < 0.15 && activeFloor != stair.startFloor) {
+          onFloorChange?.call(stair.startFloor);
+        }
+        return;
+      }
+    }
+
+    // Default to active floor elevation
+    final floorDef = floors.firstWhere(
+      (f) => f.level == activeFloor,
+      orElse: () => FloorLevel(level: activeFloor, name: 'F', elevation: activeFloor * 3.0),
+    );
+    z = floorDef.elevation;
   }
 }

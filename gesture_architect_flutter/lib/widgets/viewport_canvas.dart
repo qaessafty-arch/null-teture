@@ -105,6 +105,15 @@ class _ViewportCanvasState extends State<ViewportCanvas> {
     final world = _viewport.toWorld(screenPos);
     _dragStart = world;
 
+    if (widget.state.isCalibratingMap) {
+      widget.state.setCalibPoint(world);
+      if (widget.state.calibA != null && widget.state.calibB != null) {
+        _promptForCalibrationDistance();
+      }
+      setState(() {});
+      return;
+    }
+
     if (widget.state.tool == ActiveTool.wall) {
       if (_wallStart == null) {
         _wallStart = _snap(world);
@@ -122,6 +131,8 @@ class _ViewportCanvasState extends State<ViewportCanvas> {
       _dragItem = item;
     } else if (widget.state.tool == ActiveTool.furniture) {
       _placeFurniture(_snap(world));
+    } else if (widget.state.tool == ActiveTool.staircase) {
+      _placeStaircase(_snap(world));
     } else if (widget.state.tool == ActiveTool.door || widget.state.tool == ActiveTool.window) {
       _placeOpening(widget.state.tool == ActiveTool.door ? 'door' : 'window', world);
     } else if (widget.state.tool == ActiveTool.rotate) {
@@ -182,6 +193,13 @@ class _ViewportCanvasState extends State<ViewportCanvas> {
   }
 
   SelectedItem? _hitTest(Point2D world) {
+    // 0. Hit test staircases
+    for (final s in widget.model.staircaseList.reversed) {
+      if (s.contains(world)) {
+        return SelectedItem(SelectionKind.staircase, s.id);
+      }
+    }
+
     // 1. Hit test furniture
     for (final f in widget.model.furnitureList.reversed) {
       if (f.contains(world)) {
@@ -259,6 +277,83 @@ class _ViewportCanvasState extends State<ViewportCanvas> {
         widget.onNotify('Placed ${widget.state.activeFurniture.toUpperCase()} on Floor $floor');
       }
     });
+  }
+
+  void _placeStaircase(Point2D pos) {
+    final floor = widget.state.activeFloor;
+    widget.history.record('Add staircase', () {
+      final res = widget.model.addStaircase(
+        x: pos.x - 0.6,
+        y: pos.y - 1.6,
+        startFloor: floor,
+        endFloor: floor + 1,
+        width: 1.2,
+        length: 3.2,
+      );
+      if (res.ok) {
+        widget.onNotify('Placed STAIRCASE connecting Floor $floor to Floor ${floor + 1}');
+      }
+    });
+  }
+
+  void _promptForCalibrationDistance() {
+    final distController = TextEditingController(text: '10.0');
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1B1E24),
+        title: const Row(
+          children: [
+            Icon(Icons.straighten, color: Color(0xFFFFD400), size: 20),
+            SizedBox(width: 8),
+            Text('REAL-WORLD DISTANCE', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Enter the actual real-world length between Point A and Point B:',
+              style: TextStyle(color: Colors.white70, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: distController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: const TextStyle(color: Colors.white, fontSize: 16, fontFamily: 'monospace'),
+              decoration: const InputDecoration(
+                suffixText: 'metres',
+                suffixStyle: TextStyle(color: Color(0xFF00E5FF)),
+                filled: true,
+                fillColor: Color(0xFF121418),
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            child: const Text('CANCEL', style: TextStyle(color: Colors.white54)),
+            onPressed: () {
+              widget.state.cancelMapCalibration();
+              Navigator.of(ctx).pop();
+            },
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00E5FF), foregroundColor: Colors.black),
+            child: const Text('APPLY SCALE', style: TextStyle(fontWeight: FontWeight.bold)),
+            onPressed: () {
+              final val = double.tryParse(distController.text.trim()) ?? 10.0;
+              widget.state.applyMapScale(val);
+              Navigator.of(ctx).pop();
+              widget.onNotify('Map overlay calibrated to $val m reference distance!');
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   void _placeOpening(String type, Point2D pos) {

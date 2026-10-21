@@ -54,6 +54,7 @@ class ArchitecturalModel extends ChangeNotifier {
   final Map<String, Wall> _walls = {};
   final Map<String, Opening> _openings = {};
   final Map<String, Furniture> _furniture = {};
+  final Map<String, Staircase> _staircases = {};
   final Map<String, String> _roomNames = {};
   List<RoomModel> _rooms = [];
   ModelSettings _settings = const ModelSettings();
@@ -65,6 +66,7 @@ class ArchitecturalModel extends ChangeNotifier {
   Map<String, Wall> get walls => Map.unmodifiable(_walls);
   Map<String, Opening> get openings => Map.unmodifiable(_openings);
   Map<String, Furniture> get furniture => Map.unmodifiable(_furniture);
+  Map<String, Staircase> get staircases => Map.unmodifiable(_staircases);
   Map<String, String> get roomNames => Map.unmodifiable(_roomNames);
   List<RoomModel> get rooms => List.unmodifiable(_rooms);
   ModelSettings get settings => _settings;
@@ -72,10 +74,12 @@ class ArchitecturalModel extends ChangeNotifier {
   List<Wall> get wallList => _walls.values.toList();
   List<Opening> get openingList => _openings.values.toList();
   List<Furniture> get furnitureList => _furniture.values.toList();
+  List<Staircase> get staircaseList => _staircases.values.toList();
 
   Wall? getWall(String id) => _walls[id];
   Opening? getOpening(String id) => _openings[id];
   Furniture? getFurnitureItem(String id) => _furniture[id];
+  Staircase? getStaircase(String id) => _staircases[id];
   RoomModel? getRoom(String id) => _rooms.where((r) => r.id == id).firstOrNull;
 
   final List<FloorLevel> _floors = [
@@ -99,6 +103,7 @@ class ArchitecturalModel extends ChangeNotifier {
     _walls.removeWhere((_, w) => w.floor == level);
     _openings.removeWhere((_, o) => o.floor == level);
     _furniture.removeWhere((_, f) => f.floor == level);
+    _staircases.removeWhere((_, s) => s.startFloor == level || s.endFloor == level);
     _notify('remove-floor');
   }
 
@@ -148,6 +153,7 @@ class ArchitecturalModel extends ChangeNotifier {
       'walls': _walls.values.map((w) => w.toJson()).toList(),
       'openings': _openings.values.map((o) => o.toJson()).toList(),
       'furniture': _furniture.values.map((f) => f.toJson()).toList(),
+      'staircases': _staircases.values.map((s) => s.toJson()).toList(),
       'roomNames': _roomNames,
     });
   }
@@ -173,6 +179,12 @@ class ArchitecturalModel extends ChangeNotifier {
     for (final item in (data['furniture'] as List? ?? [])) {
       final f = Furniture.fromJson(item as Map<String, dynamic>);
       _furniture[f.id] = f;
+    }
+
+    _staircases.clear();
+    for (final item in (data['staircases'] as List? ?? [])) {
+      final s = Staircase.fromJson(item as Map<String, dynamic>);
+      _staircases[s.id] = s;
     }
 
     _roomNames.clear();
@@ -639,6 +651,46 @@ class ArchitecturalModel extends ChangeNotifier {
     });
   }
 
+  // --- STAIRCASE OPERATIONS ---
+
+  ({bool ok, String? error, String? id}) addStaircase({
+    required double x,
+    required double y,
+    int startFloor = 0,
+    int endFloor = 1,
+    double width = 1.2,
+    double length = 3.2,
+    double rotation = 0.0,
+    int stepCount = 14,
+  }) {
+    return _transaction('add-staircase', () {
+      final id = _newId('stair');
+      final s = Staircase(
+        id: id,
+        startFloor: startFloor,
+        endFloor: endFloor,
+        x: roundTo(x, 1e-4),
+        y: roundTo(y, 1e-4),
+        width: roundTo(width, 1e-4),
+        length: roundTo(length, 1e-4),
+        rotation: rotation,
+        stepCount: stepCount,
+      );
+      _staircases[id] = s;
+      return (ok: true, error: null, id: id);
+    });
+  }
+
+  ({bool ok, String? error, String? id}) removeStaircase(String id) {
+    return _transaction('remove-staircase', () {
+      final s = _staircases[id];
+      if (s == null) return (ok: false, error: 'Staircase not found.', id: null);
+      if (s.locked) return (ok: false, error: 'Staircase is locked.', id: null);
+      _staircases.remove(id);
+      return (ok: true, error: null, id: id);
+    });
+  }
+
   // --- LOCK / UNLOCK ---
 
   void toggleLock(String kind, String id) {
@@ -651,6 +703,9 @@ class ArchitecturalModel extends ChangeNotifier {
     } else if (kind == 'furniture') {
       final f = _furniture[id];
       if (f != null) _furniture[id] = f.copyWith(locked: !f.locked);
+    } else if (kind == 'staircase') {
+      final s = _staircases[id];
+      if (s != null) _staircases[id] = s.copyWith(locked: !s.locked);
     }
     _notify('lock');
   }
@@ -668,6 +723,7 @@ class ArchitecturalModel extends ChangeNotifier {
     _walls.clear();
     _openings.clear();
     _furniture.clear();
+    _staircases.clear();
     _roomNames.clear();
     _rooms.clear();
     _nextId = 1;
@@ -730,6 +786,7 @@ class ArchitecturalModel extends ChangeNotifier {
     'walls': _walls.values.map((w) => w.toJson()).toList(),
     'openings': _openings.values.map((o) => o.toJson()).toList(),
     'furniture': _furniture.values.map((f) => f.toJson()).toList(),
+    'staircases': _staircases.values.map((s) => s.toJson()).toList(),
     'rooms': _rooms.map((r) => {'key': r.key, 'name': r.name, 'area': r.area}).toList(),
   };
 
@@ -749,6 +806,10 @@ class ArchitecturalModel extends ChangeNotifier {
     for (final f in (map['furniture'] as List? ?? [])) {
       final furniture = Furniture.fromJson(f as Map<String, dynamic>);
       _furniture[furniture.id] = furniture;
+    }
+    for (final s in (map['staircases'] as List? ?? [])) {
+      final stair = Staircase.fromJson(s as Map<String, dynamic>);
+      _staircases[stair.id] = stair;
     }
 
     _notify('load');

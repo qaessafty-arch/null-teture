@@ -16,6 +16,7 @@ import 'widgets/building_map_dialog.dart';
 import 'widgets/style_picker_dialog.dart';
 import 'widgets/viewport_canvas.dart';
 import 'widgets/building_3d_view.dart';
+import 'widgets/area_schedule_hud.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -383,6 +384,12 @@ class _ArchitectHomeScreenState extends State<ArchitectHomeScreen> {
                           state: _state,
                           gestureClient: _gestureClient,
                           onOpenSettings: _openSettings,
+                        ),
+
+                        // Real-Time Area Schedule HUD
+                        AreaScheduleHud(
+                          model: _model,
+                          state: _state,
                         ),
                       ],
                     ),
