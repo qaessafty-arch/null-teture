@@ -1,0 +1,6 @@
+# Backend (hand tracking). Tested together on Python 3.11; 3.10 also supported. 64-bit Python.
+mediapipe==0.10.21
+# mediapipe depends on opencv-contrib-python; do not also install opencv-python.
+opencv-contrib-python==4.10.0.84
+numpy==1.26.4
+websockets==12.0

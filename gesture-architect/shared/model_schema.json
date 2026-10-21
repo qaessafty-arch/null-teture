@@ -1,0 +1,347 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.local/gesture-architect/model_schema.json",
+  "title": "Gesture Architect model",
+  "description": "Saved architectural model. All lengths are metres. Plan coordinates: x to the right, y downwards. 3D: X = x, Z = y, Y up. Conceptual design data only; not a structural or code-compliance record.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "units",
+    "walls"
+  ],
+  "properties": {
+    "format": {
+      "const": "gesture-architect"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "units": {
+      "const": "m"
+    },
+    "coordinateSystem": {
+      "type": "string"
+    },
+    "nextId": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "wallHeight": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "wallThickness": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "material": {
+          "$ref": "#/definitions/material"
+        },
+        "floorThickness": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "walls": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/wall"
+      }
+    },
+    "openings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/opening"
+      }
+    },
+    "rooms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/room"
+      }
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "wallCount": {
+          "type": "integer"
+        },
+        "openingCount": {
+          "type": "integer"
+        },
+        "roomCount": {
+          "type": "integer"
+        },
+        "totalFloorArea": {
+          "type": "number",
+          "description": "m², sum of room areas"
+        }
+      }
+    },
+    "disclaimer": {
+      "type": "string"
+    },
+    "furniture": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/furniture"
+      }
+    }
+  },
+  "definitions": {
+    "point": {
+      "type": "object",
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    },
+    "material": {
+      "enum": [
+        "concrete",
+        "brick",
+        "plaster",
+        "timber",
+        "stone"
+      ]
+    },
+    "wall": {
+      "type": "object",
+      "required": [
+        "id",
+        "start",
+        "end",
+        "height",
+        "thickness"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "start": {
+          "$ref": "#/definitions/point"
+        },
+        "end": {
+          "$ref": "#/definitions/point"
+        },
+        "length": {
+          "type": "number",
+          "minimum": 0.05,
+          "description": "centre-line length (derived)"
+        },
+        "angle": {
+          "type": "number",
+          "description": "degrees, 0 = +x, 90 = +y (derived)"
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "thickness": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "material": {
+          "$ref": "#/definitions/material"
+        },
+        "connectedWallIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "walls sharing an endpoint (derived)"
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "true = cannot be moved, resized or deleted until unlocked (omitted when false)"
+        }
+      }
+    },
+    "opening": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "wallId",
+        "offset",
+        "width",
+        "height",
+        "sill"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "door",
+            "window"
+          ]
+        },
+        "wallId": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "number",
+          "description": "distance from wall start to the opening centre"
+        },
+        "position": {
+          "$ref": "#/definitions/point",
+          "description": "plan position of the centre (derived)"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0.3
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0.3
+        },
+        "sill": {
+          "type": "number",
+          "minimum": 0,
+          "description": "height of the bottom edge above the floor"
+        },
+        "orientation": {
+          "type": "object",
+          "properties": {
+            "angle": {
+              "type": "number",
+              "description": "wall angle in degrees"
+            },
+            "hinge": {
+              "enum": [
+                "left",
+                "right"
+              ]
+            },
+            "swing": {
+              "enum": [
+                "in",
+                "out"
+              ]
+            }
+          }
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "true = cannot be moved, resized or deleted until unlocked (omitted when false)"
+        }
+      }
+    },
+    "room": {
+      "type": "object",
+      "required": [
+        "id",
+        "boundary",
+        "area"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string",
+          "description": "stable key built from the corner coordinates"
+        },
+        "name": {
+          "type": "string"
+        },
+        "boundary": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/point"
+          },
+          "minItems": 3
+        },
+        "area": {
+          "type": "number",
+          "description": "m², polygon through wall centre lines"
+        },
+        "perimeter": {
+          "type": "number"
+        },
+        "wallIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "furniture": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "x",
+        "y",
+        "w",
+        "d",
+        "h"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "bed",
+            "single",
+            "sofa",
+            "table",
+            "chair",
+            "desk",
+            "wardrobe",
+            "kitchen",
+            "toilet",
+            "basin",
+            "shower",
+            "stairs"
+          ]
+        },
+        "x": {
+          "type": "number",
+          "description": "centre, plan metres"
+        },
+        "y": {
+          "type": "number"
+        },
+        "rotation": {
+          "type": "number",
+          "description": "degrees, clockwise on the plan"
+        },
+        "w": {
+          "type": "number",
+          "description": "width (m)"
+        },
+        "d": {
+          "type": "number",
+          "description": "depth (m)"
+        },
+        "h": {
+          "type": "number",
+          "description": "height (m)"
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "true = cannot be moved, resized or deleted until unlocked (omitted when false)"
+        }
+      }
+    }
+  }
+}

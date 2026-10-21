@@ -1,0 +1,26 @@
+# Python virtual environment & cache
+.venv/
+venv/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+*.log
+
+# Flutter & Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+gesture_architect_flutter/build/
+gesture_architect_flutter/.dart_tool/
+gesture_architect_flutter/.flutter-plugins
+gesture_architect_flutter/.flutter-plugins-dependencies
+
+# IDEs & System files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

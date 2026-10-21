@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gesture Architect</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <h1>GESTURE<br>ARCHITECT</h1>
+    </div>
+    <nav class="actions" aria-label="File and history">
+      <button data-action="new" title="Start an empty model">NEW</button>
+      <button data-action="sample" title="Load a sample two-room plan">SAMPLE</button>
+      <button data-action="save" title="Download the model as JSON (Ctrl+S)">SAVE</button>
+      <button data-action="load" title="Open a saved JSON model">LOAD</button>
+      <input type="file" id="load-file" accept=".json,application/json" hidden>
+      <span class="sep"></span>
+      <button data-action="undo" title="Undo (Ctrl+Z)">↶ UNDO</button>
+      <button data-action="redo" title="Redo (Ctrl+Y)">↷ REDO</button>
+    </nav>
+    <div class="views" role="group" aria-label="View">
+      <button data-view="plan" title="2D plan only (1)">2D</button>
+      <button data-view="split" title="Plan and 3D side by side (2)">2D+3D</button>
+      <button data-view="3d" title="3D only (3)">3D</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="toolbar" aria-label="Tools">
+      <button data-tool="select" title="Select / move (V)"><b>V</b>SELECT</button>
+      <button data-tool="wall" title="Draw walls (W)"><b>W</b>WALL</button>
+      <button data-tool="room" title="Drag a rectangle to create a whole room (Q)"><b>Q</b>ROOM</button>
+      <button data-tool="door" title="Place a door on a wall (D)"><b>D</b>DOOR</button>
+      <button data-tool="window" title="Place a window on a wall (N)"><b>N</b>WINDOW</button>
+      <button data-tool="furniture" title="Place furniture (U)"><b>U</b>FURNITURE</button>
+      <button data-tool="rotate" title="Rotate a wall or furniture (R)"><b>R</b>ROTATE</button>
+      <div class="toolbar-gap"></div>
+      <button data-action="delete" title="Delete selection (Del)"><b>✕</b>DELETE</button>
+      <button data-action="fit" title="Fit the views to the model (F)"><b>⤢</b>FIT</button>
+    </aside>
+
+    <section class="workspace" id="workspace" data-view="split">
+      <div class="pane pane-plan" id="pane-plan">
+        <div class="pane-label" id="plan-label">PLAN</div>
+        <canvas id="plan"></canvas>
+        <div class="pane-hint" id="plan-hint"></div>
+      </div>
+      <div class="pane pane-3d" id="pane-3d">
+        <div class="pane-label">3D · METRES</div>
+        <div id="viewport3d"></div>
+      </div>
+      <div class="context-bar" id="context-bar" hidden></div>
+      <div class="approve-bar" id="approve-bar" hidden role="dialog" aria-label="Accept or reject this change">
+        <div class="approve-text"><span class="approve-kicker">PREVIEW — NOT SAVED YET</span><strong id="approve-title"></strong>
+          <span class="approve-legend"><i class="lg-new"></i>NEW / CHANGED <i class="lg-old"></i>BEFORE <i class="lg-del"></i>REMOVED</span></div>
+        <button class="approve-yes" id="approve-yes" title="Keep this change (Enter, or hold a FIST)">✓ ACCEPT<small>FIST · ENTER</small></button>
+        <button class="approve-no" id="approve-no" title="Throw this change away (Esc, or hold a V-SIGN)">✕ REJECT<small>V-SIGN · ESC</small></button>
+      </div>
+
+      <div class="hud" id="hand-hud" data-collapsed="false" role="region" aria-label="Hand tracking">
+        <header class="hud-head" id="hud-head" title="Drag to move · double-click to fold">
+          <span class="hud-grip" aria-hidden="true">⠿</span>
+          <b>HAND</b>
+          <span class="hud-mini" id="hud-mini">—</span>
+          <span class="pill" id="track-pill" data-state="offline">OFFLINE</span>
+          <button class="hud-btn" id="hud-collapse" title="Fold / unfold (H)" aria-label="Fold the hand panel">–</button>
+        </header>
+        <div class="hud-body">
+          <div class="hud-preview">
+            <img id="track-preview" alt="Camera with hand landmarks" hidden>
+            <div class="hud-noimg" id="hud-noimg">NO CAMERA IMAGE</div>
+            <span class="hud-quality" id="hud-quality"></span>
+          </div>
+          <div class="hud-row">
+            <div class="gesture-label" id="gesture-label">—</div>
+            <div class="hud-tool" id="hud-tool">SELECT</div>
+          </div>
+          <div class="holdbar" title="Hold progress"><i id="hold-bar"></i><span id="hold-label"></span></div>
+          <div class="hud-hint" id="hud-hint"></div>
+          <div class="hud-meta" id="gesture-meta">NO HAND</div>
+          <ol class="hud-log" id="hud-log" aria-label="Recent gesture commands"></ol>
+          <div class="hud-actions">
+            <button id="hud-pause" title="Turn the camera off / on">PAUSE CAM</button>
+            <button id="hud-calibrate" title="Sweep your hand over a comfortable area to map it to the screen">CALIBRATE</button>
+            <button id="hud-settings-btn" title="Gesture settings and guide" aria-expanded="false">⚙</button>
+          </div>
+          <div class="hud-settings" id="hud-settings" hidden>
+            <div class="field"><label for="cfg-preset">Feel</label>
+              <select id="cfg-preset">
+                <option value="precise">Precise (steady)</option>
+                <option value="balanced" selected>Balanced</option>
+                <option value="fast">Fast (responsive)</option>
+                <option value="custom">Custom</option>
+              </select></div>
+            <div class="field"><label for="cfg-hand">Cursor hand</label>
+              <select id="cfg-hand">
+                <option value="auto">Auto</option><option value="right">Right</option><option value="left">Left</option>
+              </select></div>
+            <div class="field"><label for="cfg-anchor">Cursor point</label>
+              <select id="cfg-anchor" title="Knuckle: the cursor does not jump when you pinch (most accurate)">
+                <option value="knuckle">Index knuckle (steady)</option><option value="fingertip">Fingertip</option>
+              </select></div>
+            <div class="field"><label for="cfg-pinch">Pinch threshold</label><input type="range" id="cfg-pinch" min="0.15" max="0.5" step="0.01" value="0.30"></div>
+            <div class="field"><label for="cfg-smooth">Cursor steadiness</label><input type="range" id="cfg-smooth" min="0.2" max="5" step="0.1" value="1.2"></div>
+            <div class="field"><label for="cfg-hold">Hold time (s)</label><input type="range" id="cfg-hold" min="0.3" max="1.5" step="0.05" value="0.6"></div>
+            <div class="field"><label for="cfg-frames">Confirm frames</label><input type="range" id="cfg-frames" min="1" max="8" step="1" value="3"></div>
+            <button id="hud-calib-reset" title="Forget the calibration">RESET CALIBRATION</button>
+            <div class="legend">
+              <b>POINT</b><span>aim the cursor</span>
+              <b>PINCH</b><span>press · drag · draw · place</span>
+              <b>PALM</b><span>hold = next tool</span>
+              <b>FIST</b><span>hold = confirm / finish</span>
+              <b>V-SIGN</b><span>hold = undo</span>
+              <b>2× PINCH</b><span>scale + rotate wall · zoom / orbit</span>
+              <b>WRIST</b><span>turn while pinching (ROTATE)</span>
+            </div>
+          </div>
+          <div class="track-msg" id="track-msg">Start the backend: python backend/main.py</div>
+        </div>
+      </div>
+      <div class="calib-overlay" id="calib-overlay" hidden>
+        <div><b>CALIBRATING</b><span id="calib-text">Sweep your pointing hand slowly over the area you want to use — all four corners.</span><i id="calib-count"></i></div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="tabs" role="tablist" aria-label="Side panel">
+        <button role="tab" data-tab="edit" class="active" aria-selected="true">EDIT</button>
+        <button role="tab" data-tab="settings" aria-selected="false">SETTINGS</button>
+      </div>
+      <div class="tab-page" data-page="edit">
+      <section class="card" id="card-measure">
+        <h2>MEASURE</h2>
+        <div class="body">
+          <div class="readout" id="measure-main">0.00 m</div>
+          <div class="measure-sub" id="measure-sub">X 0.00 · Y 0.00</div>
+          <form class="field" id="exact-form" autocomplete="off">
+            <label for="exact-length">Exact length</label>
+            <input type="text" id="exact-length" placeholder="e.g. 4.00 / 420cm">
+          </form>
+          <div class="hint">While drawing a wall, type a length and press Enter. With a wall selected, it sets that wall's length.</div>
+        </div>
+      </section>
+
+      <section class="card" id="card-props">
+        <h2 id="props-title">PROPERTIES</h2>
+        <div class="body" id="props-body"></div>
+      </section>
+
+      </div>
+      <div class="tab-page" data-page="settings" hidden>
+      <section class="card" id="card-settings">
+        <h2>DRAWING</h2>
+        <div class="body">
+          <div class="field"><label for="set-grid">Grid</label>
+            <select id="set-grid">
+              <option value="0.05">0.05 m</option><option value="0.1" selected>0.10 m</option>
+              <option value="0.25">0.25 m</option><option value="0.5">0.50 m</option><option value="1">1.00 m</option>
+            </select></div>
+          <div class="field"><label for="set-scale">Scale (px per m)</label><input type="number" id="set-scale" min="10" max="1000" step="10" value="100"></div>
+          <label class="check"><input type="checkbox" id="set-snap" checked> SNAP TO GRID</label>
+          <label class="check"><input type="checkbox" id="set-ortho" checked> RIGHT ANGLES</label>
+          <label class="check"><input type="checkbox" id="set-angles" checked> ROTATE IN 15° STEPS</label>
+          <label class="check"><input type="checkbox" id="set-dims" checked> DIMENSIONS</label>
+          <label class="check"><input type="checkbox" id="set-ceilings"> CEILINGS (3D)</label>
+          <label class="check" title="Every place, move, edit or delete is shown as a preview first"><input type="checkbox" id="set-approve" checked> ASK ME TO ACCEPT EVERY CHANGE</label>
+          <label class="check" title="Drags move along x OR y only. Hold Shift with the mouse to move freely."><input type="checkbox" id="set-axis" checked> AXIS LOCK (STRAIGHT DRAGS)</label>
+          <div class="btn-row"><button id="lock-walls" title="Lock every wall, door and window so nothing moves by accident">🔒 LOCK ALL WALLS</button>
+          <button id="unlock-all" title="Unlock everything">🔓 UNLOCK ALL</button></div>
+        </div>
+      </section>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="statusbar">
+    <span id="status-msg">READY</span>
+    <span id="status-tool">TOOL: SELECT</span>
+    <span id="status-model">0 WALLS · 0 ROOMS · 0.00 m²</span>
+    <span class="disclaimer">CONCEPTUAL MODEL — NOT A STRUCTURAL OR BUILDING-CODE CHECK</span>
+  </footer>
+
+  <div id="hand-cursor" class="hand-cursor" hidden><span class="pose"></span><i class="hold"></i></div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
