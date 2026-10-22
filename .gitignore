@@ -24,3 +24,12 @@ gesture_architect_flutter/.flutter-plugins-dependencies
 *.swo
 .DS_Store
 Thumbs.db
+
+# Node.js & Next.js
+node_modules/
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+
